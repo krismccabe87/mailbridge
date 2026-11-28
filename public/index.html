@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MailBridge — Local Gmail Migration &amp; Deduplication</title>
+  <meta name="description" content="Private local web UI to migrate emails and attachments from Google Workspace to Personal Gmail with strict content and attachment deduplication." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="16" rx="2" />
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">MailBridge</h1>
+            <p class="brand-sub">Workspace &rarr; Personal Gmail Migrator &amp; Deduplicator</p>
+          </div>
+        </div>
+
+        <nav class="nav-tabs" role="tablist" aria-label="Main sections">
+          <button class="nav-tab active" data-tab="setup" id="tab-btn-setup" role="tab" aria-selected="true">
+            Accounts &amp; Setup
+          </button>
+          <button class="nav-tab" data-tab="migrate" id="tab-btn-migrate" role="tab" aria-selected="false">
+            Migrate
+          </button>
+          <button class="nav-tab" data-tab="dedupe" id="tab-btn-dedupe" role="tab" aria-selected="false">
+            Deduplicate Destination
+            <span class="tab-badge hidden" id="dedupe-tab-badge">0</span>
+          </button>
+          <button class="nav-tab" data-tab="activity" id="tab-btn-activity" role="tab" aria-selected="false">
+            Activity Log
+          </button>
+        </nav>
+
+        <div class="local-pill" title="Server is bound strictly to 127.0.0.1 — tokens and emails stay on your machine">
+          <span class="dot-ok" aria-hidden="true"></span>
+          <span>Local Only</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Toast / Notification Banner -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- Live Active Task Progress Bar -->
+    <section id="active-job-bar" class="job-banner hidden" aria-live="polite">
+      <div class="job-banner-inner">
+        <div class="job-banner-head">
+          <div class="job-title-wrap">
+            <span class="spinner" aria-hidden="true"></span>
+            <div>
+              <strong id="job-label">Working…</strong>
+              <span id="job-phase" class="job-phase">Preparing</span>
+            </div>
+          </div>
+          <div class="job-actions">
+            <span id="job-meta" class="mono muted-sm"></span>
+            <button id="btn-cancel-job" class="btn btn-danger-outline btn-sm">Pause / Stop</button>
+          </div>
+        </div>
+        <div class="progress-track">
+          <div id="job-progress-fill" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div id="job-stats-row" class="job-stats-row"></div>
+      </div>
+    </section>
+
+    <!-- Persistent Result / Error Banner for finished or failed tasks -->
+    <section id="job-result-banner" class="result-banner hidden" aria-live="polite">
+      <div class="result-banner-inner">
+        <div class="result-banner-text">
+          <strong id="result-banner-title"></strong>
+          <span id="result-banner-message"></span>
+        </div>
+        <button id="btn-dismiss-result" class="btn btn-ghost btn-xs" aria-label="Dismiss notification">Dismiss</button>
+      </div>
+    </section>
+
+    <main class="main-content">
+      <!-- ==================== TAB 1: SETUP & ACCOUNTS ==================== -->
+      <section id="panel-setup" class="tab-panel active" role="tabpanel">
+        <!-- Credentials Panel -->
+        <article class="card" id="credentials-card">
+          <div class="card-header">
+            <div>
+              <h2>1. Google Cloud OAuth Credentials</h2>
+              <p class="card-desc">
+                One-time setup (~3 minutes). Your credentials stay on this machine in <code>data/credentials.json</code>.
+              </p>
+            </div>
+            <div class="header-right">
+              <span id="creds-status-badge" class="status-badge neutral">Not configured</span>
+              <button id="btn-toggle-creds" class="btn btn-ghost btn-sm hidden">Edit / Setup Guide</button>
+            </div>
+          </div>
+
+          <div id="creds-body" class="card-body">
+            <div class="setup-grid">
+              <div class="setup-steps">
+                <h3>Quick Google Cloud Console Setup</h3>
+                <ol class="step-list">
+                  <li>
+                    Open <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>, create a project (e.g. <em>Personal Mail Migration</em>), and enable the <strong>Gmail API</strong>.
+                  </li>
+                  <li>
+                    Go to <strong>Google Auth Platform &rarr; Audience</strong>, choose <strong>External</strong> (Testing mode), and add <strong>both</strong> your Workspace email and Personal Gmail under <strong>Test users</strong>.
+                  </li>
+                  <li>
+                    Go to <strong>Clients &rarr; Create Client &rarr; Web application</strong>, and add this exact Authorized Redirect URI:
+                    <div class="copy-row">
+                      <code id="redirect-uri-code">http://localhost:3456/auth/callback</code>
+                      <button type="button" id="btn-copy-redirect" class="btn btn-ghost btn-xs">Copy</button>
+                    </div>
+                  </li>
+                  <li>
+                    Click <strong>Download JSON</strong> and drop the file here (or paste its contents below).
+                  </li>
+                </ol>
+              </div>
+
+              <div class="creds-upload-panel">
+                <label class="dropzone" id="creds-dropzone" for="creds-file-input">
+                  <input type="file" id="creds-file-input" accept=".json,application/json" hidden />
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <span class="dropzone-title">Drop <code>credentials.json</code> here or click to browse</span>
+                  <span class="dropzone-sub">Accepts Google Web or Desktop OAuth client JSON</span>
+                </label>
+
+                <div class="divider-text"><span>or paste JSON</span></div>
+
+                <textarea
+                  id="creds-json-input"
+                  class="code-textarea"
+                  rows="4"
+                  placeholder='{"web":{"client_id":"...","client_secret":"..."}}'
+                  spellcheck="false"
+                ></textarea>
+                <div class="form-actions-right">
+                  <button type="button" id="btn-save-creds" class="btn btn-primary">Save Credentials</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Accounts Connection Panel -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>2. Connect Your Two Google Accounts</h2>
+              <p class="card-desc">
+                Workspace is accessed strictly <strong>read-only</strong>. Personal Gmail uses <strong>modify</strong> scope (insert emails, manage labels, and move duplicates to Trash—never permanent hard-delete).
+              </p>
+            </div>
+            <button id="btn-index-both" class="btn btn-secondary btn-sm" disabled>
+              Refresh Mailbox Indexes
+            </button>
+          </div>
+
+          <div class="card-body">
+            <div class="accounts-flow">
+              <!-- Source Account -->
+              <div class="account-box" id="card-source">
+                <div class="account-box-top">
+                  <span class="role-tag role-source">Source · Read-Only</span>
+                  <span id="source-status-badge" class="status-badge neutral">Not connected</span>
+                </div>
+                <h3>Google Workspace Account</h3>
+                <p id="source-email" class="account-email muted">Sign in to read emails, labels, and attachments</p>
+                <div id="source-metrics" class="account-metrics hidden">
+                  <div>
+                    <span class="metric-label">Gmail Messages</span>
+                    <strong id="source-gmail-total" class="mono">0</strong>
+                  </div>
+                  <div>
+                    <span class="metric-label">Indexed Locally</span>
+                    <strong id="source-indexed-total" class="mono">0</strong>
+                  </div>
+                </div>
+                <div class="account-actions">
+                  <a id="btn-connect-source" href="/auth/start/source" class="btn btn-primary">Connect Workspace</a>
+                  <button id="btn-disconnect-source" class="btn btn-ghost btn-sm hidden">Disconnect</button>
+                </div>
+              </div>
+
+              <div class="flow-arrow" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
+              </div>
+
+              <!-- Destination Account -->
+              <div class="account-box" id="card-dest">
+                <div class="account-box-top">
+                  <span class="role-tag role-dest">Destination · Read/Write + Trash</span>
+                  <span id="dest-status-badge" class="status-badge neutral">Not connected</span>
+                </div>
+                <h3>Personal Gmail Account</h3>
+                <p id="dest-email" class="account-email muted">Sign in to receive migrated mail &amp; run deduplication</p>
+                <div id="dest-metrics" class="account-metrics hidden">
+                  <div>
+                    <span class="metric-label">Gmail Messages</span>
+                    <strong id="dest-gmail-total" class="mono">0</strong>
+                  </div>
+                  <div>
+                    <span class="metric-label">Indexed Locally</span>
+                    <strong id="dest-indexed-total" class="mono">0</strong>
+                  </div>
+                </div>
+                <div class="account-actions">
+                  <a id="btn-connect-dest" href="/auth/start/dest" class="btn btn-primary">Connect Personal Gmail</a>
+                  <button id="btn-disconnect-dest" class="btn btn-ghost btn-sm hidden">Disconnect</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ==================== TAB 2: MIGRATE ==================== -->
+      <section id="panel-migrate" class="tab-panel" role="tabpanel">
+        <!-- Summary Strip -->
+        <div class="kpi-strip">
+          <div class="kpi-card">
+            <span class="kpi-label">Migrated</span>
+            <strong id="kpi-migrated" class="kpi-val text-success mono">0</strong>
+            <span class="muted-sm" style="display:block;margin-top:2px">Search <code>label:Migrated-Workspace</code> in Gmail</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Skipped (Identical)</span>
+            <strong id="kpi-skipped" class="kpi-val mono">0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Failed</span>
+            <strong id="kpi-failed" class="kpi-val text-danger mono">0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Transferred</span>
+            <strong id="kpi-bytes" class="kpi-val mono">0 B</strong>
+          </div>
+        </div>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Migration Settings</h2>
+              <p class="card-desc">
+                Transfers full raw RFC 5322 emails (all attachments up to 150 MB, inline images, dates, threads, and labels). Fully resumable if paused.
+              </p>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="form-grid">
+              <!-- Column 1: Deduplication & Safety -->
+              <div class="form-section">
+                <h3>Deduplication &amp; Integrity</h3>
+
+                <label class="checkbox-row">
+                  <input type="checkbox" id="opt-skip-dups" checked />
+                  <span>
+                    <strong>Skip identical emails already in Personal Gmail</strong>
+                    <small>Checks destination before uploading so no duplicate copies are created.</small>
+                  </span>
+                </label>
+
+                <div class="field">
+                  <label for="opt-match-mode">Duplicate Verification Mode</label>
+                  <select id="opt-match-mode">
+                    <option value="strict">Strict — Message-ID + Canonical Content &amp; Attachment SHA-256 (Recommended)</option>
+                    <option value="message_id">Fast — RFC 5322 Message-ID Header Only</option>
+                  </select>
+                  <small class="field-hint">
+                    Strict mode hashes headers, body text/HTML, and every attachment's SHA-256 digest (ignoring transport hops) so identical emails always match and collisions never skip distinct mail.
+                  </small>
+                </div>
+
+                <label class="checkbox-row">
+                  <input type="checkbox" id="opt-dedupe-first" />
+                  <span>
+                    <strong>Clean existing duplicates in Personal Gmail first</strong>
+                    <small>Runs destination deduplication (keeping 1 copy, moving extras to Trash) before migrating.</small>
+                  </span>
+                </label>
+
+                <label class="checkbox-row">
+                  <input type="checkbox" id="opt-merge-skipped" />
+                  <span>
+                    <strong>Merge Workspace labels onto skipped duplicates</strong>
+                    <small>If an email already exists in Personal Gmail, still copy its Workspace labels onto it.</small>
+                  </span>
+                </label>
+              </div>
+
+              <!-- Column 2: Labels & Scope -->
+              <div class="form-section">
+                <h3>Labels &amp; Scope</h3>
+
+                <div class="field">
+                  <label for="opt-label-prefix">Nest Workspace Labels Under Prefix (Optional)</label>
+                  <input type="text" id="opt-label-prefix" placeholder="e.g. Workspace (leave blank to keep original names)" />
+                  <small class="field-hint">Example: entering <code>Workspace</code> turns <code>Clients/Acme</code> into <code>Workspace/Clients/Acme</code>.</small>
+                </div>
+
+                <div class="field">
+                  <label for="opt-tag-label">Apply Tag Label to Every Migrated Email (Optional)</label>
+                  <input type="text" id="opt-tag-label" value="Migrated-Workspace" placeholder="e.g. Migrated-Workspace" />
+                </div>
+
+                <div class="field">
+                  <label for="opt-query">Source Search Filter (Optional Gmail Query)</label>
+                  <input type="text" id="opt-query" placeholder="Leave blank for ALL mail (e.g. after:2022/01/01 or has:attachment)" />
+                </div>
+
+                <div class="field-inline">
+                  <label class="checkbox-row compact">
+                    <input type="checkbox" id="opt-include-spam-trash" />
+                    <span>Include Spam &amp; Trash</span>
+                  </label>
+
+                  <div class="concurrency-wrap">
+                    <label for="opt-concurrency">Parallel uploads</label>
+                    <select id="opt-concurrency">
+                      <option value="2">2 (Gentle)</option>
+                      <option value="3" selected>3 (Recommended)</option>
+                      <option value="5">5 (Fast)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="action-bar">
+              <div class="action-bar-left">
+                <button id="btn-migrate-dryrun" class="btn btn-secondary" disabled>
+                  Dry Run (Preview Only)
+                </button>
+                <button id="btn-migrate-start" class="btn btn-primary" disabled>
+                  Start / Resume Migration
+                </button>
+              </div>
+              <div class="action-bar-right">
+                <a href="/api/migrate/export.csv" class="btn btn-ghost btn-sm">Export CSV</a>
+                <button id="btn-retry-failed" class="btn btn-ghost btn-sm hidden">Retry Failed</button>
+                <button id="btn-reset-ledger" class="btn btn-ghost btn-sm">Reset Local Ledger</button>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Failed Messages Card (shown only when failures > 0) -->
+        <article id="failed-card" class="card hidden">
+          <div class="card-header">
+            <div>
+              <h2>Failed Messages</h2>
+              <p class="card-desc">These messages encountered an error and were not migrated. Click Retry Failed to attempt them again.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Subject</th>
+                  <th>From</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody id="failed-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- ==================== TAB 3: DEDUPLICATE DESTINATION ==================== -->
+      <section id="panel-dedupe" class="tab-panel" role="tabpanel">
+        <div class="kpi-strip">
+          <div class="kpi-card">
+            <span class="kpi-label">Duplicate Groups</span>
+            <strong id="dedupe-kpi-groups" class="kpi-val mono">0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Extras to Remove</span>
+            <strong id="dedupe-kpi-removals" class="kpi-val text-warn mono">0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Already Cleaned</span>
+            <strong id="dedupe-kpi-cleaned" class="kpi-val text-success mono">0</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Safety Net</span>
+            <strong class="kpi-val kpi-val-sm">Trash (30-day undo)</strong>
+          </div>
+        </div>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Scan Personal Gmail for Duplicate Emails</h2>
+              <p class="card-desc">
+                Finds duplicate emails sitting in your destination account, keeps the single best copy (merging any extra labels &amp; stars onto it), and moves the remaining duplicates to Gmail Trash.
+              </p>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="dedupe-controls">
+              <div class="field grow">
+                <label for="dedupe-match-mode">Verification Mode</label>
+                <select id="dedupe-match-mode">
+                  <option value="strict">Strict — Message-ID + Canonical Content &amp; Attachment SHA-256 (Safest)</option>
+                  <option value="message_id">Fast — Message-ID Header Only</option>
+                </select>
+              </div>
+              <label class="checkbox-row compact">
+                <input type="checkbox" id="dedupe-include-spam-trash" />
+                <span>Include Spam &amp; Trash</span>
+              </label>
+              <button id="btn-dedupe-scan" class="btn btn-primary" disabled>
+                Scan Destination for Duplicates
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Preview & Cleanup Results Card -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Duplicate Groups Preview</h2>
+              <p id="dedupe-table-subtitle" class="card-desc">Run a scan to inspect exact duplicate groups before removing anything.</p>
+            </div>
+            <div class="header-controls">
+              <input type="search" id="dedupe-search" class="search-input" placeholder="Filter by subject or sender…" />
+              <select id="dedupe-status-filter" class="select-sm">
+                <option value="pending">Pending</option>
+                <option value="cleaned">Cleaned (Trashed)</option>
+                <option value="restored">Restored</option>
+                <option value="">All</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="dedupe-action-strip" id="dedupe-action-strip">
+            <div class="action-bar-left">
+              <label class="checkbox-row compact">
+                <input type="checkbox" id="dedupe-merge-labels" checked />
+                <span>Merge labels &amp; stars from removed copies onto the kept email</span>
+              </label>
+            </div>
+            <div class="action-bar-right">
+              <button id="btn-dedupe-undo" class="btn btn-secondary btn-sm hidden">
+                Undo Last Cleanup (Restore from Trash)
+              </button>
+              <button id="btn-dedupe-execute" class="btn btn-danger" disabled>
+                Move Duplicates to Trash
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="col-check"><input type="checkbox" id="dedupe-select-all" aria-label="Select all visible duplicate groups" /></th>
+                  <th>Email</th>
+                  <th>Copies</th>
+                  <th>Labels Merged</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="dedupe-tbody">
+                <tr>
+                  <td colspan="5" class="empty-cell">No duplicate scan results yet. Connect your Personal Gmail account and click <strong>Scan Destination for Duplicates</strong>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- ==================== TAB 4: ACTIVITY LOG ==================== -->
+      <section id="panel-activity" class="tab-panel" role="tabpanel">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Live Activity Log</h2>
+              <p class="card-desc">Real-time event feed stored locally in SQLite. Email contents and tokens are never logged.</p>
+            </div>
+            <div class="header-controls">
+              <select id="log-filter" class="select-sm">
+                <option value="">All Categories</option>
+                <option value="migrate">Migration</option>
+                <option value="dedupe">Deduplication</option>
+                <option value="index">Indexing</option>
+                <option value="auth">Authentication</option>
+              </select>
+              <a href="/api/migrate/export.csv" class="btn btn-secondary btn-sm">Download Migration CSV</a>
+            </div>
+          </div>
+          <div id="activity-log" class="activity-log"></div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <h3 id="modal-title">Confirm Action</h3>
+      <p id="modal-body" class="modal-body"></p>
+      <div class="modal-actions">
+        <button id="modal-cancel" class="btn btn-ghost">Cancel</button>
+        <button id="modal-confirm" class="btn btn-danger">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

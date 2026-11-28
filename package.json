@@ -1,0 +1,41 @@
+{
+  "name": "mailbridge",
+  "version": "1.0.0",
+  "description": "Local-first web UI for migrating emails & attachments from Google Workspace to Personal Gmail with strict content + attachment deduplication.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Kris McCabe",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/krismccabe87/mailbridge.git"
+  },
+  "bugs": {
+    "url": "https://github.com/krismccabe87/mailbridge/issues"
+  },
+  "homepage": "https://github.com/krismccabe87/mailbridge#readme",
+  "keywords": [
+    "gmail",
+    "google-workspace",
+    "email-migration",
+    "gmail-api",
+    "deduplication",
+    "local-first",
+    "backup"
+  ],
+  "bin": {
+    "mailbridge": "./src/index.js"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "googleapis": "^144.0.0",
+    "mailparser": "^3.7.2",
+    "sql.js": "^1.12.0"
+  }
+}
